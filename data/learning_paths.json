@@ -1,0 +1,901 @@
+{
+ "meta": {
+  "name": "GeoGuessr-Wissensdatenbank",
+  "version": "1.0",
+  "stand": "2026-12",
+  "sprache": "de",
+  "counts": {
+   "countries": 124,
+   "topics": 22,
+   "questions": 1953,
+   "images": 826
+  }
+ },
+ "paths": {
+  "welt_12_wochen": {
+   "title": "Welt – 12-Wochen-Bootcamp",
+   "scope": "world",
+   "daily_minutes": "20–30",
+   "daily_routine": [
+    "10 Min Theorie (Lektion lesen)",
+    "15 Min Quiz zur Lektion",
+    "5 Min Fehler wiederholen"
+   ],
+   "weeks": [
+    {
+     "week": 1,
+     "title": "Abdeckung, Fahrseite, Kameras, Sonne",
+     "topics": [
+      "grundlagen-modi",
+      "abdeckung",
+      "kameras",
+      "fahrseite",
+      "strategie"
+     ],
+     "focus_countries": [],
+     "quiz_categories": [
+      "coverage",
+      "camera",
+      "driving_side",
+      "basics"
+     ]
+    },
+    {
+     "week": 2,
+     "title": "Schriften & Sprachen",
+     "topics": [
+      "schriften",
+      "schriften-unterscheiden"
+     ],
+     "focus_countries": [],
+     "quiz_categories": [
+      "script"
+     ]
+    },
+    {
+     "week": 3,
+     "title": "Google-Autos & Metas in Afrika und Asien",
+     "topics": [
+      "autos-metas"
+     ],
+     "focus_countries": [
+      "ke",
+      "ng",
+      "za",
+      "bw",
+      "gh",
+      "rw",
+      "sn",
+      "tn",
+      "ug",
+      "sz",
+      "ls",
+      "mg",
+      "na",
+      "re",
+      "st"
+     ],
+     "quiz_categories": [
+      "car",
+      "follow_car",
+      "unique_clue"
+     ]
+    },
+    {
+     "week": 4,
+     "title": "Straßenlinien, Kennzeichen & Flaggen",
+     "topics": [
+      "strassenlinien",
+      "kennzeichen",
+      "flaggen"
+     ],
+     "focus_countries": [],
+     "quiz_categories": [
+      "plate",
+      "flag",
+      "lines"
+     ]
+    },
+    {
+     "week": 5,
+     "title": "Poller Europa (West & Nord)",
+     "topics": [
+      "poller"
+     ],
+     "focus_countries": [
+      "de",
+      "fi",
+      "fr",
+      "it",
+      "no",
+      "pl",
+      "se",
+      "es",
+      "gb",
+      "be",
+      "dk",
+      "gr",
+      "ie",
+      "is",
+      "nl",
+      "pt",
+      "ch",
+      "sk",
+      "si",
+      "cz",
+      "hu",
+      "at",
+      "ad",
+      "fo",
+      "gi",
+      "im",
+      "je",
+      "li",
+      "lu",
+      "mc",
+      "sm",
+      "ax"
+     ],
+     "quiz_categories": [
+      "bollard"
+     ]
+    },
+    {
+     "week": 6,
+     "title": "Poller Europa (Ost & Balkan) + Kyrillisch",
+     "topics": [
+      "poller",
+      "schriften-unterscheiden"
+     ],
+     "focus_countries": [
+      "ro",
+      "ru",
+      "tr",
+      "al",
+      "bg",
+      "ee",
+      "hr",
+      "lv",
+      "lt",
+      "me",
+      "mk",
+      "rs",
+      "ua",
+      "ba",
+      "ge",
+      "xk",
+      "mt",
+      "cy"
+     ],
+     "quiz_categories": [
+      "bollard",
+      "script"
+     ]
+    },
+    {
+     "week": 7,
+     "title": "Strommasten",
+     "topics": [
+      "strommasten"
+     ],
+     "focus_countries": [],
+     "quiz_categories": [
+      "pole"
+     ]
+    },
+    {
+     "week": 8,
+     "title": "Amerika (Nord & Süd)",
+     "topics": [
+      "schilder-autobahnen",
+      "bier-tankstellen"
+     ],
+     "focus_countries": [
+      "ca",
+      "mx",
+      "us",
+      "cr",
+      "do",
+      "gt",
+      "pa",
+      "pr",
+      "bm",
+      "cw",
+      "gl",
+      "pm",
+      "vi",
+      "ar",
+      "br",
+      "cl",
+      "co",
+      "pe",
+      "bo",
+      "ec",
+      "py",
+      "uy"
+     ],
+     "quiz_categories": [
+      "stop",
+      "direction",
+      "chevron",
+      "beer"
+     ]
+    },
+    {
+     "week": 9,
+     "title": "Asien (Süd, Südost, Ost)",
+     "topics": [
+      "schriften-unterscheiden",
+      "vegetation-landschaft"
+     ],
+     "focus_countries": [
+      "in",
+      "id",
+      "jp",
+      "kz",
+      "my",
+      "ph",
+      "th",
+      "bd",
+      "il",
+      "jo",
+      "kh",
+      "kg",
+      "mn",
+      "lk",
+      "tw",
+      "ae",
+      "vn",
+      "bt",
+      "hk",
+      "qa",
+      "cc",
+      "kw",
+      "la",
+      "lb",
+      "mo",
+      "np",
+      "om",
+      "pk",
+      "ps",
+      "sg",
+      "kr",
+      "cx"
+     ],
+     "quiz_categories": [
+      "script",
+      "unique_clue",
+      "plate"
+     ]
+    },
+    {
+     "week": 10,
+     "title": "Afrika & Ozeanien komplett",
+     "topics": [
+      "vegetation-landschaft"
+     ],
+     "focus_countries": [
+      "ke",
+      "ng",
+      "za",
+      "bw",
+      "gh",
+      "rw",
+      "sn",
+      "tn",
+      "ug",
+      "sz",
+      "ls",
+      "mg",
+      "na",
+      "re",
+      "st",
+      "au",
+      "nz",
+      "as",
+      "gu",
+      "mp"
+     ],
+     "quiz_categories": [
+      "car",
+      "unique_clue",
+      "flag"
+     ]
+    },
+    {
+     "week": 11,
+     "title": "Sofort-Erkenner & Verwechslungen",
+     "topics": [
+      "sofort-erkenner",
+      "verwechslungen",
+      "domains-alltag"
+     ],
+     "focus_countries": [],
+     "quiz_categories": [
+      "unique_clue",
+      "confusion",
+      "domain"
+     ]
+    },
+    {
+     "week": 12,
+     "title": "Wiederholung & Prüfungssimulation",
+     "topics": [
+      "laenderprofile"
+     ],
+     "focus_countries": [
+      "ar",
+      "au",
+      "br",
+      "cl",
+      "de",
+      "fi",
+      "fr",
+      "in",
+      "id",
+      "it",
+      "jp",
+      "ca",
+      "kz",
+      "ke",
+      "co",
+      "my",
+      "mx",
+      "nz",
+      "ng",
+      "no",
+      "pe",
+      "ph",
+      "pl",
+      "ro",
+      "ru",
+      "se",
+      "es",
+      "za",
+      "th",
+      "tr",
+      "us",
+      "gb",
+      "al",
+      "bd",
+      "be",
+      "bo",
+      "bw",
+      "bg",
+      "cr",
+      "do",
+      "dk",
+      "ec",
+      "ee",
+      "gh",
+      "gr",
+      "gt",
+      "ie",
+      "is",
+      "il",
+      "jo",
+      "kh",
+      "kg",
+      "hr",
+      "lv",
+      "lt",
+      "mn",
+      "me",
+      "nl",
+      "mk",
+      "pa",
+      "py",
+      "pt",
+      "pr",
+      "rw",
+      "ch",
+      "sn",
+      "rs",
+      "sk",
+      "si",
+      "lk",
+      "tw",
+      "cz",
+      "tn",
+      "ug",
+      "ua",
+      "hu",
+      "uy",
+      "ae",
+      "vn",
+      "at",
+      "as",
+      "ad",
+      "bm",
+      "bt",
+      "ba",
+      "cw",
+      "sz",
+      "fo",
+      "ge",
+      "gi",
+      "gl",
+      "gu",
+      "hk",
+      "im",
+      "je",
+      "qa",
+      "cc",
+      "xk",
+      "kw",
+      "la",
+      "ls",
+      "lb",
+      "li",
+      "lu",
+      "mo",
+      "mg",
+      "mt",
+      "mc",
+      "na",
+      "np",
+      "mp",
+      "om",
+      "pk",
+      "ps",
+      "re",
+      "pm",
+      "sm",
+      "sg",
+      "st",
+      "kr",
+      "vi",
+      "cx",
+      "cy",
+      "ax"
+     ],
+     "quiz_categories": [
+      "exam"
+     ]
+    }
+   ]
+  },
+  "kontinent_europa": {
+   "title": "Kontinent: Europa",
+   "scope": "continent",
+   "continent": "europa",
+   "lessons": [
+    {
+     "type": "topics",
+     "title": "Grundlagen für Europa",
+     "topics": [
+      "fahrseite",
+      "schriften",
+      "flaggen",
+      "autos-metas"
+     ]
+    },
+    {
+     "type": "countries",
+     "title": "Länder 1: Deutschland, Finnland, Frankreich, Italien, Norwegen",
+     "countries": [
+      "de",
+      "fi",
+      "fr",
+      "it",
+      "no"
+     ]
+    },
+    {
+     "type": "countries",
+     "title": "Länder 2: Polen, Rumänien, Russland, Schweden, Spanien",
+     "countries": [
+      "pl",
+      "ro",
+      "ru",
+      "se",
+      "es"
+     ]
+    },
+    {
+     "type": "countries",
+     "title": "Länder 3: Türkei, Vereinigtes Königreich, Albanien, Belgien, Bulgarien",
+     "countries": [
+      "tr",
+      "gb",
+      "al",
+      "be",
+      "bg"
+     ]
+    },
+    {
+     "type": "countries",
+     "title": "Länder 4: Dänemark, Estland, Griechenland, Irland, Island",
+     "countries": [
+      "dk",
+      "ee",
+      "gr",
+      "ie",
+      "is"
+     ]
+    },
+    {
+     "type": "countries",
+     "title": "Länder 5: Kroatien, Lettland, Litauen, Montenegro, Niederlande",
+     "countries": [
+      "hr",
+      "lv",
+      "lt",
+      "me",
+      "nl"
+     ]
+    },
+    {
+     "type": "countries",
+     "title": "Länder 6: Nordmazedonien, Portugal, Schweiz, Serbien, Slowakei",
+     "countries": [
+      "mk",
+      "pt",
+      "ch",
+      "rs",
+      "sk"
+     ]
+    },
+    {
+     "type": "countries",
+     "title": "Länder 7: Slowenien, Tschechien, Ukraine, Ungarn, Österreich",
+     "countries": [
+      "si",
+      "cz",
+      "ua",
+      "hu",
+      "at"
+     ]
+    },
+    {
+     "type": "countries",
+     "title": "Länder 8: Andorra, Bosnien & Herzegowina, Färöer, Georgien, Gibraltar",
+     "countries": [
+      "ad",
+      "ba",
+      "fo",
+      "ge",
+      "gi"
+     ]
+    },
+    {
+     "type": "countries",
+     "title": "Länder 9: Isle of Man, Jersey, Kosovo, Liechtenstein, Luxemburg",
+     "countries": [
+      "im",
+      "je",
+      "xk",
+      "li",
+      "lu"
+     ]
+    },
+    {
+     "type": "countries",
+     "title": "Länder 10: Malta, Monaco, San Marino, Zypern, Åland",
+     "countries": [
+      "mt",
+      "mc",
+      "sm",
+      "cy",
+      "ax"
+     ]
+    },
+    {
+     "type": "quiz",
+     "title": "Abschlussprüfung Europa",
+     "quiz_scope": {
+      "continent": "europa"
+     },
+     "questions": 30
+    }
+   ]
+  },
+  "kontinent_asien": {
+   "title": "Kontinent: Asien & Naher Osten",
+   "scope": "continent",
+   "continent": "asien",
+   "lessons": [
+    {
+     "type": "topics",
+     "title": "Grundlagen für Asien & Naher Osten",
+     "topics": [
+      "fahrseite",
+      "schriften",
+      "flaggen",
+      "autos-metas"
+     ]
+    },
+    {
+     "type": "countries",
+     "title": "Länder 1: Indien, Indonesien, Japan, Kasachstan, Malaysia",
+     "countries": [
+      "in",
+      "id",
+      "jp",
+      "kz",
+      "my"
+     ]
+    },
+    {
+     "type": "countries",
+     "title": "Länder 2: Philippinen, Thailand, Bangladesch, Israel, Jordanien",
+     "countries": [
+      "ph",
+      "th",
+      "bd",
+      "il",
+      "jo"
+     ]
+    },
+    {
+     "type": "countries",
+     "title": "Länder 3: Kambodscha, Kirgisistan, Mongolei, Sri Lanka, Taiwan",
+     "countries": [
+      "kh",
+      "kg",
+      "mn",
+      "lk",
+      "tw"
+     ]
+    },
+    {
+     "type": "countries",
+     "title": "Länder 4: Vereinigte Arabische Emirate, Vietnam, Bhutan, Hongkong, Katar",
+     "countries": [
+      "ae",
+      "vn",
+      "bt",
+      "hk",
+      "qa"
+     ]
+    },
+    {
+     "type": "countries",
+     "title": "Länder 5: Kokosinseln, Kuwait, Laos, Libanon, Macau",
+     "countries": [
+      "cc",
+      "kw",
+      "la",
+      "lb",
+      "mo"
+     ]
+    },
+    {
+     "type": "countries",
+     "title": "Länder 6: Nepal, Oman, Pakistan, Palästina, Singapur",
+     "countries": [
+      "np",
+      "om",
+      "pk",
+      "ps",
+      "sg"
+     ]
+    },
+    {
+     "type": "countries",
+     "title": "Länder 7: Südkorea, Weihnachtsinsel",
+     "countries": [
+      "kr",
+      "cx"
+     ]
+    },
+    {
+     "type": "quiz",
+     "title": "Abschlussprüfung Asien & Naher Osten",
+     "quiz_scope": {
+      "continent": "asien"
+     },
+     "questions": 30
+    }
+   ]
+  },
+  "kontinent_afrika": {
+   "title": "Kontinent: Afrika",
+   "scope": "continent",
+   "continent": "afrika",
+   "lessons": [
+    {
+     "type": "topics",
+     "title": "Grundlagen für Afrika",
+     "topics": [
+      "fahrseite",
+      "schriften",
+      "flaggen",
+      "autos-metas"
+     ]
+    },
+    {
+     "type": "countries",
+     "title": "Länder 1: Kenia, Nigeria, Südafrika, Botswana, Ghana",
+     "countries": [
+      "ke",
+      "ng",
+      "za",
+      "bw",
+      "gh"
+     ]
+    },
+    {
+     "type": "countries",
+     "title": "Länder 2: Ruanda, Senegal, Tunesien, Uganda, Eswatini",
+     "countries": [
+      "rw",
+      "sn",
+      "tn",
+      "ug",
+      "sz"
+     ]
+    },
+    {
+     "type": "countries",
+     "title": "Länder 3: Lesotho, Madagaskar, Namibia, Réunion, São Tomé & Príncipe",
+     "countries": [
+      "ls",
+      "mg",
+      "na",
+      "re",
+      "st"
+     ]
+    },
+    {
+     "type": "quiz",
+     "title": "Abschlussprüfung Afrika",
+     "quiz_scope": {
+      "continent": "afrika"
+     },
+     "questions": 30
+    }
+   ]
+  },
+  "kontinent_nordamerika": {
+   "title": "Kontinent: Nord- & Mittelamerika, Karibik",
+   "scope": "continent",
+   "continent": "nordamerika",
+   "lessons": [
+    {
+     "type": "topics",
+     "title": "Grundlagen für Nord- & Mittelamerika, Karibik",
+     "topics": [
+      "fahrseite",
+      "schriften",
+      "flaggen",
+      "autos-metas"
+     ]
+    },
+    {
+     "type": "countries",
+     "title": "Länder 1: Kanada, Mexiko, USA, Costa Rica, Dominikanische Republik",
+     "countries": [
+      "ca",
+      "mx",
+      "us",
+      "cr",
+      "do"
+     ]
+    },
+    {
+     "type": "countries",
+     "title": "Länder 2: Guatemala, Panama, Puerto Rico, Bermuda, Curaçao",
+     "countries": [
+      "gt",
+      "pa",
+      "pr",
+      "bm",
+      "cw"
+     ]
+    },
+    {
+     "type": "countries",
+     "title": "Länder 3: Grönland, Saint-Pierre-et-Miquelon, US-Jungferninseln",
+     "countries": [
+      "gl",
+      "pm",
+      "vi"
+     ]
+    },
+    {
+     "type": "quiz",
+     "title": "Abschlussprüfung Nord- & Mittelamerika, Karibik",
+     "quiz_scope": {
+      "continent": "nordamerika"
+     },
+     "questions": 30
+    }
+   ]
+  },
+  "kontinent_suedamerika": {
+   "title": "Kontinent: Südamerika",
+   "scope": "continent",
+   "continent": "suedamerika",
+   "lessons": [
+    {
+     "type": "topics",
+     "title": "Grundlagen für Südamerika",
+     "topics": [
+      "fahrseite",
+      "schriften",
+      "flaggen",
+      "autos-metas"
+     ]
+    },
+    {
+     "type": "countries",
+     "title": "Länder 1: Argentinien, Brasilien, Chile, Kolumbien, Peru",
+     "countries": [
+      "ar",
+      "br",
+      "cl",
+      "co",
+      "pe"
+     ]
+    },
+    {
+     "type": "countries",
+     "title": "Länder 2: Bolivien, Ecuador, Paraguay, Uruguay",
+     "countries": [
+      "bo",
+      "ec",
+      "py",
+      "uy"
+     ]
+    },
+    {
+     "type": "quiz",
+     "title": "Abschlussprüfung Südamerika",
+     "quiz_scope": {
+      "continent": "suedamerika"
+     },
+     "questions": 30
+    }
+   ]
+  },
+  "kontinent_ozeanien": {
+   "title": "Kontinent: Ozeanien",
+   "scope": "continent",
+   "continent": "ozeanien",
+   "lessons": [
+    {
+     "type": "topics",
+     "title": "Grundlagen für Ozeanien",
+     "topics": [
+      "fahrseite",
+      "schriften",
+      "flaggen",
+      "autos-metas"
+     ]
+    },
+    {
+     "type": "countries",
+     "title": "Länder 1: Australien, Neuseeland, Amerikanisch-Samoa, Guam, Nördliche Marianen",
+     "countries": [
+      "au",
+      "nz",
+      "as",
+      "gu",
+      "mp"
+     ]
+    },
+    {
+     "type": "quiz",
+     "title": "Abschlussprüfung Ozeanien",
+     "quiz_scope": {
+      "continent": "ozeanien"
+     },
+     "questions": 30
+    }
+   ]
+  },
+  "land_vorlage": {
+   "title": "Einzelnes Land lernen (Vorlage für jedes Land)",
+   "scope": "country",
+   "steps": [
+    "Steckbrief lesen (Fahrseite, Schrift, Domain, Kamera)",
+    "Sofort-Erkenner einprägen (unique_clues)",
+    "Bildergalerie durchgehen (Auto, Poller, Mast, Kennzeichen, Schilder, Flagge)",
+    "Verwechslungen ansehen (confusions)",
+    "Live-Beispiele in Street View öffnen und 2 Minuten umsehen",
+    "Länder-Quiz (quiz_scope.country) bis 90 % richtig"
+   ]
+  }
+ }
+}
