@@ -185,27 +185,32 @@ function recipes(c, g) {
   const r = [];
   for (const [cat, [grp]] of Object.entries(IMG_Q)) if (grp === g) (c.imgs[cat] || []).forEach((_, i) => r.push(`img:${cat}|${c.id}|${i}`));
   for (const [cat, [grp]] of Object.entries(REV_Q)) if (grp === g && c.imgs[cat]?.length) r.push(`rev:${cat}|${c.id}`);
-  if (g === 'fahrseite' && c.driving_side) r.push(`side|${c.id}`);
+  if (g === 'fahrseite' && c.driving_side) r.push(`side|${c.id}`, `sidemulti|${c.id}`);
   if (g === 'domain') { if (c.domain) r.push(`dom|${c.id}`, `domrev|${c.id}`); if (c.phone_code) r.push(`phone|${c.id}`); }
   if (g === 'bier') (c.beer || []).forEach((_, i) => r.push(`beer|${c.id}|${i}`));
-  if (g === 'erkenner') (c.unique_clues_rated || []).forEach((u, i) => { if (u.reliability !== 'hinweis' || c.unique_clues_rated.length < 2) r.push(`clue|${c.id}|${i}`); });
+  if (g === 'erkenner') (c.unique_clues_rated || []).forEach((u, i) => {
+    const t = u.clue.toLowerCase(), leaks = [c.name, c.name_en].some(n => t.includes(n.toLowerCase().slice(0, 5)));
+    if (!leaks && (u.reliability !== 'hinweis' || c.unique_clues_rated.length < 2)) r.push(`clue|${c.id}|${i}`);
+  });
   return r;
 }
 function fixedFor(countries, groups) {
   const ids = new Set(countries.map(c => c.id)), conts = new Set(countries.map(c => c.continent));
   const single = countries.length === 1;
   return FIXED.filter(q => groups.includes(FIXED_GROUP[q.category]) && (single
-    ? (q.scope.countries || []).some(x => ids.has(x)) || !(q.scope.countries || []).length && (!(q.scope.continents || []).length || (q.scope.continents || []).some(x => conts.has(x)))
+    ? (q.scope.countries || []).some(x => ids.has(x))
     : !(q.scope.continents || []).length || (q.scope.continents || []).some(x => conts.has(x))));
 }
 // Ablenker: zuerst bekannte Verwechslungen, dann Nachbarregion, dann Kontinent, dann Welt
+const SAME_FLAG = [['id', 'mc'], ['ro', 'td']];
+const sameFlag = (a, b) => SAME_FLAG.some(([x, y]) => (a === x && b === y) || (a === y && b === x));
 function distractors(c, n, ok = () => true) {
   const conf = shuffle((c.confusions || []).flatMap(x => x.with_countries || []).map(id => BY[id]).filter(Boolean));
   const tiers = [conf, shuffle(C.filter(x => x.subregion === c.subregion)), shuffle(C.filter(x => x.continent === c.continent)), shuffle(C)];
   const out = [], seen = new Set([c.id]);
   for (const t of tiers) for (const x of t) {
     if (out.length >= n) return out;
-    if (seen.has(x.id) || !ok(x)) continue;
+    if (seen.has(x.id) || !ok(x) || sameFlag(c.id, x.id)) continue;
     if (t === conf && out.length >= Math.ceil(n / 2) + 1) continue;
     seen.add(x.id); out.push(x);
   }
@@ -247,6 +252,19 @@ function build(key) {
     const left = c.driving_side === 'links';
     return { ...base, group: 'fahrseite', text: `Auf welcher Straßenseite fährt man in ${c.name}?`, options: [{ id: 'a', text: 'Links' }, { id: 'b', text: 'Rechts' }], correct: [left ? 'a' : 'b'],
       explanation: `In ${c.name} herrscht ${left ? 'Links' : 'Rechts'}verkehr.${left ? ' Linksverkehr grenzt stark ein – merk dir diese Länder gut!' : ''}` };
+  }
+  if (head === 'sidemulti') {
+    const pool = shuffle(distractors(c, 6)).slice(0, 4);
+    const list = shuffle([c, ...pool]);
+    if (!list.some(x => x.driving_side === 'links')) {
+      const l = shuffle(C.filter(x => x.driving_side === 'links' && !list.includes(x) && x.continent === c.continent))[0] || shuffle(C.filter(x => x.driving_side === 'links' && !list.includes(x)))[0];
+      const k = list.findIndex(x => x !== c); if (l && k >= 0) list[k] = l;
+    }
+    const opts = shuffle(list);
+    const left = opts.filter(x => x.driving_side === 'links');
+    return { ...base, country: null, group: 'fahrseite', multi: true, text: 'Welche dieser Länder haben Linksverkehr?', options: opts.map((x, i) => ({ id: L[i], text: x.name, country: x.id })),
+      correct: opts.map((x, i) => x.driving_side === 'links' ? L[i] : null).filter(Boolean),
+      explanation: `Linksverkehr: ${left.map(x => x.name).join(', ')}. Alle anderen fahren rechts.` };
   }
   if (head === 'dom') {
     const others = distractors(c, 3, x => x.domain && x.domain !== c.domain);
@@ -322,6 +340,9 @@ $('#lightbox').addEventListener('click', e => { if (e.target.tagName !== 'IMG') 
 /* ---------- Router ---------- */
 const view = $('#view');
 let SESSION = null;
+function back(fallback) { if (window.__nav > 0) history.back(); else go(fallback); }
+window.__nav = 0; window.addEventListener('hashchange', () => window.__nav++);
+window.geoBack = back;
 function go(h) { if (location.hash === '#' + h) render(); else location.hash = h; }
 function render() {
   stopSpeak();
@@ -508,7 +529,7 @@ function bindCommon() {
 function vThema(id) {
   const t = TOPICS.find(x => x.id === id); if (!t) return go('lernen');
   const html = window.marked ? marked.parse(t.markdown || '') : `<pre style="white-space:pre-wrap">${esc(t.markdown)}</pre>`;
-  view.innerHTML = `<div class="stack"><div class="row between"><button class="icon-btn" onclick="history.back()" aria-label="Zurück">${ICON.back}</button><button class="icon-btn" id="rd" aria-label="Vorlesen">${ICON.speaker}</button></div>
+  view.innerHTML = `<div class="stack"><div class="row between"><button class="icon-btn" onclick="geoBack('lernen')" aria-label="Zurück">${ICON.back}</button><button class="icon-btn" id="rd" aria-label="Vorlesen">${ICON.speaker}</button></div>
     <span class="chip" style="align-self:flex-start">Kapitel ${esc(t.chapter)}</span><div class="md" id="md">${html}</div>
     ${TOPIC2GROUP[t.id] ? `<button class="btn btn-primary" id="tq">Quiz zu diesem Thema</button>` : ''}</div>`;
   $('#md').querySelectorAll('img').forEach(i => { i.loading = 'lazy'; i.dataset.fb = i.alt || 'Bild'; i.onclick = () => lightbox(i.src, i.alt); });
@@ -527,6 +548,7 @@ function vQuiz() {
       <div class="chips">${Object.entries(GROUPS).map(([k, g]) => `<button class="chip ${QSET.groups.includes(k) ? 'sel' : ''}" data-g="${k}" aria-pressed="${QSET.groups.includes(k)}">${esc(g.label)}</button>`).join('')}</div></div>
     <button class="btn btn-primary" id="go" ${QSET.groups.length ? '' : 'disabled'}>Quiz starten · ${esc(scopeLabel())}</button>
     <button class="btn btn-ghost" id="rv">${ICON.repeat} Wiederholen (${due} fällig)</button>
+    <button class="btn btn-ghost" id="ex">${ICON.trophy} Prüfungssimulation · 30 Fragen, max. 3 Fehler</button>
     <div class="card stack" style="gap:6px"><b>So funktioniert die Lernkartei</b><p class="muted small" style="margin:0">Jede Frage wandert durch 5 Fächer. Richtig → ein Fach weiter, du siehst sie seltener wieder. Falsch → zurück in Fach 1, sie kommt bald wieder. So bleibt das Wissen dauerhaft hängen.</p></div></div>`;
   bindScope(vQuiz);
   view.querySelectorAll('[data-n]').forEach(b => b.onclick = () => { QSET.n = +b.dataset.n; vQuiz(); });
@@ -534,10 +556,12 @@ function vQuiz() {
   $('#all').onclick = () => { QSET.groups = QSET.groups.length === Object.keys(GROUPS).length ? [] : Object.keys(GROUPS); vQuiz(); };
   $('#go').onclick = () => startQuiz({ mode: 'practice', n: QSET.n, groups: QSET.groups, title: 'Übung' });
   $('#rv').onclick = () => { if (!due) return toast('Gerade ist nichts fällig – starte ein normales Quiz.'); startQuiz({ mode: 'review', n: Math.min(due, QSET.n), title: 'Wiederholen' }); };
+  $('#ex').onclick = () => startQuiz({ mode: 'exam', n: 30, title: 'Prüfung · ' + scopeLabel() });
 }
 
 /* ---------- Quiz: Ablauf ---------- */
 function startQuiz(o) {
+  if (S.voice && 'speechSynthesis' in window) { try { speechSynthesis.speak(new SpeechSynthesisUtterance(' ')); } catch {} }
   const countries = o.countries || scopeCountries();
   let groups = (o.groups && o.groups.length ? o.groups : Object.keys(GROUPS));
   SESSION = { ...o, countries, groups, i: 0, right: 0, xp: 0, combo: 0, maxCombo: 0, used: new Set(), wrong: [], byGroup: {}, queue: o.mode === 'review' ? shuffle(dueKeys(countries)).slice(0, o.n) : null };
@@ -598,6 +622,7 @@ function answer(ids) {
   if (S.day.n === S.goal) setTimeout(() => toast(`Tagesziel geschafft, ${S.name}! Tag ${S.streak.n} ist gesichert.`), 400);
   save();
   // Antworten einfärben
+  const chk = $('#chk'); if (chk) chk.hidden = true;
   view.querySelectorAll('[data-o]').forEach(b => {
     const id = b.dataset.o, right = q.correct.includes(id), chosen = ids.includes(id);
     b.classList.remove('picked');
@@ -699,7 +724,7 @@ function vLand(id, tab = 'steckbrief') {
     ${(c.live_examples || []).map(l => `<a class="card tap" href="${esc(l.street_view_url)}" target="_blank" rel="noopener" style="flex-direction:row;align-items:center"><div class="ico teal">${ICON.globe}</div><div style="flex:1"><b>${esc(l.title)}</b><div class="muted small">${esc(l.city)}</div></div>${ICON.ext}</a>`).join('')}
     <div class="list">${c.links?.plonkit ? `<a href="${esc(c.links.plonkit)}" target="_blank" rel="noopener"><span style="flex:1">Plonk-It-Guide (englisch)</span>${ICON.ext}</a>` : ''}${c.links?.wikipedia ? `<a href="${esc(c.links.wikipedia)}" target="_blank" rel="noopener"><span style="flex:1">Wikipedia</span>${ICON.ext}</a>` : ''}${c.links?.google_maps ? `<a href="${esc(c.links.google_maps)}" target="_blank" rel="noopener"><span style="flex:1">Google Maps</span>${ICON.ext}</a>` : ''}</div>`;
   view.innerHTML = `<div class="stack">
-    <div class="row between"><button class="icon-btn" onclick="history.length > 1 ? history.back() : location.hash='suche'" aria-label="Zurück">${ICON.back}</button><span class="chip ${st === 'sicher' ? 'teal' : st === 'gelernt' ? 'amber' : 'grey'}">${STATUS_LABEL[st]}${last.length ? ` · ${last.filter(Boolean).length}/${last.length} richtig` : ''}</span></div>
+    <div class="row between"><button class="icon-btn" onclick="geoBack('suche')" aria-label="Zurück">${ICON.back}</button><span class="chip ${st === 'sicher' ? 'teal' : st === 'gelernt' ? 'amber' : 'grey'}">${STATUS_LABEL[st]}${last.length ? ` · ${last.filter(Boolean).length}/${last.length} richtig` : ''}</span></div>
     <div class="row" style="gap:14px">${imgTag(c.flag.image, 'Flagge ' + c.name, 'flag', c.flag.emoji)}<div><h1 style="font-size:32px">${esc(c.name)}</h1><span class="muted small">${esc(c.subregion)} · ${esc(c.frequency_label)}</span></div><button class="icon-btn" id="rd" aria-label="Vorlesen" style="margin-left:auto">${ICON.speaker}</button></div>
     <div class="tabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" aria-selected="${k === tab}" class="${k === tab ? 'sel' : ''}" data-tab="${k}">${esc(l)}</button>`).join('')}</div>
     <div class="stack" style="gap:12px">${body}</div>
@@ -721,7 +746,7 @@ async function ensureMap() {
 }
 function vKarte() {
   const small = C.filter(c => !['ru', 'us', 'ca', 'br', 'au', 'in', 'ar', 'kz', 'mx', 'id', 'gl'].includes(c.id) && c.frequency >= 1);
-  view.innerHTML = `<div class="stack"><div class="row"><button class="icon-btn" onclick="history.back()" aria-label="Zurück">${ICON.back}</button><h1>Häufigkeitskarte</h1></div>
+  view.innerHTML = `<div class="stack"><div class="row"><button class="icon-btn" onclick="geoBack('suche')" aria-label="Zurück">${ICON.back}</button><h1>Häufigkeitskarte</h1></div>
     <div class="seg" style="grid-template-columns:repeat(2,minmax(0,1fr))"><button data-m="freq" class="${MAPMODE === 'freq' ? 'sel' : ''}">Häufigkeit</button><button data-m="prog" class="${MAPMODE === 'prog' ? 'sel' : ''}">Mein Fortschritt</button></div>
     <div class="map" id="map"><div class="loading" style="min-height:100%"><div class="spinner"></div></div></div>
     <div class="legend" id="leg"></div>
@@ -780,6 +805,7 @@ function vProfil() {
 }
 
 /* ---------- Start ---------- */
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 load();
 loadData().then(render).catch(err => {
   console.error(err);
