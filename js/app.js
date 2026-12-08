@@ -188,25 +188,42 @@ function recipes(c, g) {
   if (g === 'fahrseite' && c.driving_side) r.push(`side|${c.id}`, `sidemulti|${c.id}`);
   if (g === 'domain') { if (c.domain) r.push(`dom|${c.id}`, `domrev|${c.id}`); if (c.phone_code) r.push(`phone|${c.id}`); }
   if (g === 'bier') (c.beer || []).forEach((_, i) => r.push(`beer|${c.id}|${i}`));
+  if (g === 'schrift') Object.values(SCRIPTS).forEach(d => (d.samples || []).forEach(([id, a], i) => { if (id === c.id && a) r.push(`scr|${c.id}|${encodeURIComponent(a)}`); }));
   if (g === 'erkenner') (c.unique_clues_rated || []).forEach((u, i) => {
     const t = u.clue.toLowerCase(), leaks = [c.name, c.name_en].some(n => t.includes(n.toLowerCase().slice(0, 5)));
     if (!leaks && (u.reliability !== 'hinweis' || c.unique_clues_rated.length < 2)) r.push(`clue|${c.id}|${i}`);
   });
   return r;
 }
+// Fragen ohne Länderbezug (Kamera, Grundbegriffe, Strategie) passen in jeden Bereich
+const CONCEPT_Q = new Set(['q01910', 'q01911', 'q01912', 'q01913', 'q01914', 'q01920', 'q01921', 'q01922', 'q01923', 'q01924', 'q01925', 'q01926', 'q01953']);
 function fixedFor(countries, groups) {
   const ids = new Set(countries.map(c => c.id)), conts = new Set(countries.map(c => c.continent));
-  const single = countries.length === 1;
-  return FIXED.filter(q => groups.includes(FIXED_GROUP[q.category]) && (single
-    ? (q.scope.countries || []).some(x => ids.has(x))
-    : !(q.scope.continents || []).length || (q.scope.continents || []).some(x => conts.has(x))));
+  const single = countries.length === 1, world = countries.length >= C.length;
+  return FIXED.filter(q => {
+    if (!groups.includes(FIXED_GROUP[q.category])) return false;
+    const qc = q.scope.countries || [], qk = q.scope.continents || [];
+    if (single) return qc.some(x => ids.has(x));
+    if (world) return true;
+    if (q.category === 'script') return false; // im Bereich: Schriftfragen werden mit passenden Ländern neu erzeugt
+    if (CONCEPT_Q.has(q.id)) return true;
+    if (qc.length) return qc.some(x => ids.has(x));
+    return qk.length > 0 && qk.some(x => conts.has(x));
+  });
 }
 // Ablenker: zuerst bekannte Verwechslungen, dann Nachbarregion, dann Kontinent, dann Welt
 const SAME_FLAG = [['id', 'mc'], ['ro', 'td']];
 const sameFlag = (a, b) => SAME_FLAG.some(([x, y]) => (a === x && b === y) || (a === y && b === x));
+let POOL = null; // Länder, aus denen Antwortmöglichkeiten kommen dürfen (gewählter Bereich)
+function poolFor(countries) {
+  if (countries.length >= 4) return countries;
+  const conts = new Set(countries.map(c => c.continent));
+  return C.filter(c => conts.has(c.continent));
+}
 function distractors(c, n, ok = () => true) {
-  const conf = shuffle((c.confusions || []).flatMap(x => x.with_countries || []).map(id => BY[id]).filter(Boolean));
-  const tiers = [conf, shuffle(C.filter(x => x.subregion === c.subregion)), shuffle(C.filter(x => x.continent === c.continent)), shuffle(C)];
+  const P = POOL && POOL.length ? POOL : C, inP = new Set(P.map(x => x.id));
+  const conf = shuffle((c.confusions || []).flatMap(x => x.with_countries || []).filter(id => inP.has(id)).map(id => BY[id]).filter(Boolean));
+  const tiers = [conf, shuffle(P.filter(x => x.subregion === c.subregion)), shuffle(P.filter(x => x.continent === c.continent)), shuffle(P), shuffle(C.filter(x => x.continent === c.continent)), shuffle(C)];
   const out = [], seen = new Set([c.id]);
   for (const t of tiers) for (const x of t) {
     if (out.length >= n) return out;
@@ -278,6 +295,15 @@ function build(key) {
   if (head === 'phone') {
     const others = distractors(c, 3, x => x.phone_code && x.phone_code !== c.phone_code);
     return { ...base, group: 'domain', text: `Auf einem Schild steht eine Telefonnummer mit „${c.phone_code}“. Welches Land?`, ...countryOpts(c, others), explanation: `${c.phone_code} ist die Vorwahl von ${c.name}.` };
+  }
+  if (head === 'scr') {
+    const word = decodeURIComponent(extra);
+    const sc = Object.entries(SCRIPTS).find(([, d]) => (d.samples || []).some(x => x[0] === c.id && x[1] === word));
+    const myScripts = new Set((c.scripts || []).map(s => s.script));
+    const others = distractors(c, 3, x => !(x.scripts || []).some(s => myScripts.has(s.script)) || (sc && sc[0] === 'Kyrillisch' && x.scripts.some(s => s.script === 'Kyrillisch')));
+    const letters = sc && sc[1].letters && sc[1].letters[c.id];
+    return { ...base, group: 'schrift', text: `Auf einem Schild steht „${word}“. Wo bist du?`, ...countryOpts(c, others),
+      explanation: `Das ist ${sc ? sc[0] : 'die Schrift'} – ${c.name}.${letters ? ' Erkennungszeichen: ' + letters + '.' : ''} ${sc ? sc[1].how : ''}` };
   }
   if (head === 'beer') {
     const b = c.beer[+extra]; if (!b) return null;
@@ -351,8 +377,8 @@ function render() {
   if (!S.name) { $('#tabbar').hidden = true; return vOnboarding(); }
   const [r, ...rest] = h.split('-'); const arg = rest.join('-');
   $('#tabbar').hidden = r === 'spiel';
-  document.querySelectorAll('#tabbar a').forEach(a => a.classList.toggle('on', a.dataset.tab === ({ land: 'suche', thema: 'lernen', lektion: 'lernen', karte: 'suche', profil: 'start' }[r] || r)));
-  const V = { start: vStart, lernen: vLernen, lektion: vLektion, thema: vThema, quiz: vQuiz, spiel: vSpiel, suche: vSuche, land: vLand, karte: vKarte, profil: vProfil }[r] || vStart;
+  document.querySelectorAll('#tabbar a').forEach(a => a.classList.toggle('on', a.dataset.tab === ({ land: 'suche', thema: 'lernen', lektion: 'lernen', atlas: 'lernen', karte: 'suche', profil: 'start' }[r] || r)));
+  const V = { start: vStart, lernen: vLernen, lektion: vLektion, thema: vThema, atlas: vAtlas, quiz: vQuiz, spiel: vSpiel, suche: vSuche, land: vLand, karte: vKarte, profil: vProfil }[r] || vStart;
   V(arg);
   if (r !== 'spiel') window.scrollTo(0, 0);
 }
@@ -465,6 +491,9 @@ function vLernen() {
   ${p ? `<div class="stack" style="gap:10px"><div class="row between"><h2>${esc(p.title)}</h2><span class="chip">${items.filter((_, k) => S.done[`${p.id}:${k}`]).length}/${items.length}</span></div>
     ${p.daily_routine ? `<p class="muted small" style="margin:0">Tagesroutine (${esc(p.daily_minutes)} Min.): ${p.daily_routine.map(esc).join(' · ')}</p>` : ''}
     ${items.map((it, k) => `<a class="lesson ${S.done[`${p.id}:${k}`] ? 'done' : ''} ${k === firstOpen ? 'next' : ''}" href="#lektion-${p.id}-${k}"><span class="num">${S.done[`${p.id}:${k}`] ? ICON.check : k + 1}</span><span style="flex:1"><b>${esc(it.title)}</b><br><span class="muted small">${lessonSub(it)}</span></span>${ICON.chev}</a>`).join('')}</div>` : '<p class="muted">Für diesen Bereich gibt es noch keinen Lernpfad.</p>'}
+  <h2 style="margin-top:8px">Bild-Lektionen · ${esc(scopeLabel())}</h2>
+  <p class="muted small" style="margin:0">Alle Bilder und Vergleiche – nur für deinen gewählten Bereich.</p>
+  <div class="grid2">${ATLAS_KINDS.map(k => `<a class="card tap atile" href="#atlas-${k}"><b>${esc(atlasIntro(k))}</b></a>`).join('')}</div>
   <h2 style="margin-top:8px">Alle Themen</h2><div class="list">${TOPICS.map(t => `<a href="#thema-${t.id}"><span class="ico teal" style="width:34px;height:34px">${ICON.book}</span><span style="flex:1">${esc(t.title)}<br><span class="sub">Kapitel ${esc(t.chapter)} · ${t.image_count || 0} Bilder</span></span>${ICON.chev}</a>`).join('')}</div></div>`;
   bindScope(vLernen);
 }
@@ -489,7 +518,7 @@ function vLektion(arg) {
   const pid = m[1], k = +m[2], items = lessonsOf(pid), it = items[k]; if (!it) return go('lernen');
   const doneKey = `${pid}:${k}`;
   let body = '', quizBtn = '';
-  const topicLinks = ts => `<div class="list">${ts.map(id => TOPICS.find(t => t.id === id)).filter(Boolean).map(t => `<a href="#thema-${t.id}"><span class="ico teal" style="width:34px;height:34px">${ICON.book}</span><span style="flex:1">${esc(t.title)}</span>${ICON.chev}</a>`).join('')}</div>`;
+  const topicLinks = ts => `<div class="list">${ts.map(id => TOPICS.find(t => t.id === id)).filter(Boolean).map(t => `<a href="#thema-${t.id}"><span class="ico teal" style="width:34px;height:34px">${ICON.book}</span><span style="flex:1">${esc(TOPIC_ATLAS[t.id] ? atlasIntro(TOPIC_ATLAS[t.id]) + ' · ' + scopeLabel() : t.title)}${TOPIC_ATLAS[t.id] ? '<br><span class="sub">mit Bildern</span>' : ''}</span>${ICON.chev}</a>`).join('')}</div>`;
   if (it.type === 'week') {
     body = `<h3>Themen</h3>${topicLinks(it.topics || [])}${(it.focus_countries || []).length ? `<h3>Länder dieser Woche</h3><div class="swipe" id="sw">${it.focus_countries.map(id => BY[id]).filter(Boolean).map(countryCard).join('')}</div>${swipeNav()}` : ''}`;
     quizBtn = `<button class="btn btn-primary" id="lq">Quiz zu Woche ${it.week}</button>`;
@@ -529,12 +558,23 @@ function bindCommon() {
 function vThema(id) {
   const t = TOPICS.find(x => x.id === id); if (!t) return go('lernen');
   const html = window.marked ? marked.parse(t.markdown || '') : `<pre style="white-space:pre-wrap">${esc(t.markdown)}</pre>`;
+  const ak = TOPIC_ATLAS[t.id];
+  const mdBlock = `<div class="md" id="md">${html}</div>`;
   view.innerHTML = `<div class="stack"><div class="row between"><button class="icon-btn" onclick="geoBack('lernen')" aria-label="Zurück">${ICON.back}</button><button class="icon-btn" id="rd" aria-label="Vorlesen">${ICON.speaker}</button></div>
-    <span class="chip" style="align-self:flex-start">Kapitel ${esc(t.chapter)}</span><div class="md" id="md">${html}</div>
+    ${ak ? `<div><span class="chip teal">${esc(scopeLabel())}</span><h1 style="margin-top:8px">${esc(t.title.replace(/\s*\(.*\)$/, ''))}</h1></div>
+      <div class="row" style="gap:8px"><button class="chip" id="hide" aria-pressed="false">Namen verdecken</button><span class="muted small">zum Selbsttest</span></div>
+      <div class="stack atlas-wrap" id="aw" style="gap:14px">${atlasBody(ak)}</div>
+      <details class="card more" ${S.scope.type === 'welt' ? '' : ''}><summary>Hintergrundwissen (Text, alle Länder weltweit)</summary>${mdBlock}</details>`
+    : `<span class="chip" style="align-self:flex-start">Kapitel ${esc(t.chapter)}</span>${mdBlock}`}
     ${TOPIC2GROUP[t.id] ? `<button class="btn btn-primary" id="tq">Quiz zu diesem Thema</button>` : ''}</div>`;
   $('#md').querySelectorAll('img').forEach(i => { i.loading = 'lazy'; i.dataset.fb = i.alt || 'Bild'; i.onclick = () => lightbox(i.src, i.alt); });
   $('#md').querySelectorAll('a').forEach(a => { a.target = '_blank'; a.rel = 'noopener'; });
-  $('#rd').onclick = () => speak($('#md').innerText.slice(0, 3000));
+  $('#rd').onclick = () => speak(($('#aw') || $('#md')).innerText.slice(0, 3000));
+  bindCommon();
+  if ($('#hide')) {
+    $('#hide').onclick = e => { const on = $('#aw').classList.toggle('hidenames'); e.currentTarget.classList.toggle('sel', on); e.currentTarget.setAttribute('aria-pressed', on); e.currentTarget.textContent = on ? 'Namen zeigen' : 'Namen verdecken'; };
+    $('#aw').addEventListener('click', e => { if (!$('#aw').classList.contains('hidenames')) return; const f = e.target.closest('figure, .chip.ctry, .latin, .vs-side'); if (f && !f.classList.contains('shown')) { e.preventDefault(); e.stopPropagation(); f.classList.add('shown'); } }, true);
+  }
   const tq = $('#tq'); if (tq) tq.onclick = () => startQuiz({ mode: 'practice', n: 15, groups: TOPIC2GROUP[t.id], title: t.title });
 }
 
@@ -564,6 +604,7 @@ function startQuiz(o) {
   if (S.voice && 'speechSynthesis' in window) { try { speechSynthesis.speak(new SpeechSynthesisUtterance(' ')); } catch {} }
   const countries = o.countries || scopeCountries();
   let groups = (o.groups && o.groups.length ? o.groups : Object.keys(GROUPS));
+  POOL = poolFor(countries);
   SESSION = { ...o, countries, groups, i: 0, right: 0, xp: 0, combo: 0, maxCombo: 0, used: new Set(), wrong: [], byGroup: {}, queue: o.mode === 'review' ? shuffle(dueKeys(countries)).slice(0, o.n) : null };
   SESSION.n = SESSION.queue ? SESSION.queue.length : o.n;
   SESSION.q = makeQ();
@@ -735,6 +776,226 @@ function vLand(id, tab = 'steckbrief') {
   $('#kq').onclick = () => startQuiz({ mode: 'practice', n: 10, countries: [c], title: c.name });
   $('#rd').onclick = () => speak(`${c.name}. ${c.driving_side === 'links' ? 'Linksverkehr' : 'Rechtsverkehr'}. ${clueLine(c)} ${(c.confusions || []).map(x => 'Verwechslung: ' + x.how_to_tell).join('. ')}`);
 }
+
+/* ---------- Bild-Lektionen (Atlas): Bilder & Vergleiche für den gewählten Bereich ---------- */
+const commons = name => `https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(name)}?width=900`;
+const commonsPage = name => `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(name.replace(/ /g, '_'))}`;
+const EUROPE_IDS = () => C.filter(c => c.continent === 'europa').map(c => c.id);
+
+// Straßenmarkierungen (aus der Wissensdatenbank, Kapitel 9)
+const LINES = [
+  { t: 'Gelbe Mittellinie, weiße Ränder', center: '#F2C230', edge: '#F2F2F2', dash: true,
+    c: ['us', 'ca', 'mx', 'gt', 'pa', 'cr', 'do', 'pr', 'br', 'ar', 'cl', 'co', 'pe', 'ec', 'bo', 'uy', 'py', 'no', 'fi', 'kr', 'tw', 'th', 'mn'],
+    note: 'Ganz Amerika. In Europa nur Norwegen (lange, gelb-orange Striche) und teilweise Finnland. In Asien: Südkorea, Taiwan, Thailand, teils Mongolei.' },
+  { t: 'Weiße Mittellinie, weiße Ränder', center: '#F2F2F2', edge: '#F2F2F2', dash: true,
+    c: () => [...EUROPE_IDS().filter(x => !['no', 'ie'].includes(x)), 'ru', 'tr', 'jp', 'au', 'nz'],
+    note: 'Fast ganz Europa, Russland, Türkei, Japan, Australien, Neuseeland. In Japan heißt eine gelbe/orange durchgezogene Mittellinie: Überholverbot.' },
+  { t: 'Weiße Mittellinie, gelbe Ränder', center: '#F2F2F2', edge: '#F2C230', dash: true, edgeDash: false,
+    c: ['za', 'ls', 'sz', 'bw', 'na', 'ie', 'hk'],
+    note: 'Südafrika und Nachbarn (Lesotho, Eswatini, Botswana, Namibia). In Europa nur Irland (gelbe Randlinie, oft gestrichelt). Dazu Hongkong.' },
+  { t: 'Doppelte gelbe Linie am Bordstein', center: '#F2F2F2', edge: '#F2C230', dash: true, doubleEdge: true,
+    c: ['gb'], note: 'Parkverbot – typisch für Großbritannien.' },
+  { t: 'Kurze, eng getaktete Striche', center: '#F2F2F2', edge: '#F2F2F2', dash: true, shortDash: true,
+    c: ['gb', 'ie', 'fr', 'nl', 'be'], note: 'Sehr kurze Striche mit kleinen Lücken (Mitte oder Rand): UK, Irland, Frankreich (Seitenlinien), Niederlande, Belgien.' },
+  { t: 'Gar keine Markierung', none: true, c: [], note: 'Nebenstraßen überall; besonders häufig in Afrika, Südostasien und Lateinamerika. Allein kein Hinweis!' }
+];
+// Warnschild-Formen (Kapitel 12.1)
+const WARN = [
+  { t: 'Dreieck, weißer Grund', shape: 'tri', fill: '#FFFFFF', c: ['de', 'fr', 'it', 'es', 'at', 'ch', 'nl', 'be', 'gb'] },
+  { t: 'Dreieck, gelber Grund', shape: 'tri', fill: '#F7C600', c: ['se', 'no', 'fi', 'is', 'pl', 'hr', 'mk', 'rs'] },
+  { t: 'Gelbe Raute', shape: 'dia', fill: '#F7C600', c: ['us', 'ca', 'mx', 'gt', 'pa', 'cr', 'do', 'pr', 'br', 'ar', 'cl', 'co', 'pe', 'ec', 'bo', 'uy', 'py', 'au', 'nz', 'jp', 'th', 'my', 'id', 'ph', 'tw', 'ie'] }
+];
+// Vegetation & Landschaft (Kapitel 13) mit Fotos von Wikimedia Commons
+const VEG = [
+  { t: 'Rote Erde', c: ['br', 'py', 'ke', 'ug', 'rw', 'gh', 'ng', 'kh', 'la', 'au', 'mg'], img: ['Red dirt road Uganda.jpg'], note: 'Leuchtend rote Böden und Pisten.' },
+  { t: 'Eukalyptus', c: ['au', 'za', 'pt', 'es', 'br', 'uy', 'ke', 'rw'], img: ['2026-09-12 Road through the eucalyptus, Serra da Boa Viagem.jpg'], note: 'Heimisch in Australien, gepflanzt in Südafrika, Portugal, Galicien, Brasilien, Uruguay, Kenia, Ruanda. Hohe, schlanke Stämme mit abblätternder Rinde.' },
+  { t: 'Birken + Nadelwald', c: ['se', 'no', 'fi', 'ee', 'lv', 'lt', 'ru', 'ca', 'us'], img: ['Birch trees in Finland.JPG', 'Forest and unpaved road in Savukoski.jpg'], note: 'Skandinavien, Baltikum, Russland, Kanada, Norden der USA.' },
+  { t: 'Reisfelder', c: ['in', 'bd', 'lk', 'th', 'my', 'id', 'ph', 'vn', 'kh', 'la', 'jp', 'mg'], img: ['Chiang mai province road 1263.jpg', 'Rice fields Chiang Mai.jpg'], note: 'Süd- und Südostasien, Japan, Madagaskar.' },
+  { t: 'Palmen, flach, Linksverkehr', c: ['in', 'bd', 'lk', 'th', 'my', 'id'], note: 'Indien, Bangladesch, Sri Lanka, Thailand, Malaysia, Indonesien.' },
+  { t: 'Steppe', c: ['mn', 'kz', 'kg', 'ru', 'ar'], img: ['Mongolia steppe.JPG', 'Mongolian Highway (20622061231).jpg'], note: 'Weites, baumloses Grasland: Mongolei, Kasachstan, Kirgisistan, Südrussland, Patagonien.' },
+  { t: 'Wüste', c: ['ae', 'qa', 'om', 'jo', 'il', 'cl', 'pe', 'us', 'mx', 'au', 'na', 'bw', 'tn'], note: 'Arabische Halbinsel, Jordanien, Südisrael, Atacama, Peru-Küste, SW-USA, N-Mexiko, Australien, Namibia, Kalahari, Südtunesien.' },
+  { t: 'Tundra / arktisch', c: ['gl', 'is', 'no', 'ca', 'us', 'ru'], note: 'Grönland, Island, Nordnorwegen, Nordkanada, Alaska, Nordrussland.' },
+  { t: 'Pampa', c: ['ar', 'uy'], note: 'Flach, endlos, Gras – Argentinien und Uruguay.' },
+  { t: 'Kakteen + gelbe Mittellinie', c: ['mx', 'us'], note: 'Mexiko und Südwesten der USA.' },
+  { t: 'Araukarien (Schmuckkiefern)', c: ['br', 'cl'], note: 'Südbrasilien und Chile.' },
+  { t: 'Fjorde', c: ['no', 'fo', 'is', 'nz', 'cl'], note: 'Norwegen (mit gelber Mittellinie!), Färöer, Island, Südinsel Neuseeland, Südchile.' },
+  { t: 'Hochgebirge mit Gebetsfahnen', c: ['bt'], note: 'Eindeutig Bhutan.' },
+  { t: 'Kahles Hochland mit Rundhütten', c: ['ls'], note: 'Rondavels – typisch Lesotho.' },
+  { t: 'Weinterrassen im Kaukasus', c: ['ge'], note: 'Georgien.' },
+  { t: 'Vulkane + Tropen + Französisch', c: ['re'], note: 'Réunion.' }
+];
+// Schriften: Beispiele, Erkennungsmerkmale, Vergleichsgruppen
+const SCRIPTS = {
+  'Kyrillisch': { samples: [['ru', 'Москва', 'улица'], ['ua', 'Київ', 'вулиця'], ['bg', 'София', 'път'], ['rs', 'Београд', 'улица'], ['mk', 'Скопје', 'улица'], ['me', 'Подгорица', 'улица'], ['ba', 'Бањалука', 'улица'], ['kz', 'Алматы', 'көшесі'], ['kg', 'Бишкек', 'көчөсү'], ['mn', 'Улаанбаатар', 'гудамж']],
+    letters: { ru: 'ы, э – kein і/ї', ua: 'і, ї, є, ґ', bg: 'ъ mitten im Wort, щ', rs: 'ђ, ћ, џ, љ, њ, ј (oft auch Latein)', mk: 'ѓ, ќ, ѕ, љ, њ, ј', me: 'meist Latein, selten Kyrillisch', ba: 'Kyrillisch v. a. in der Republika Srpska', kz: 'ә, ғ, қ, ң, ө, ұ, ү, һ, і', kg: 'ң, ө, ү', mn: 'ө, ү – sehr lange Wörter' },
+    how: 'Achte auf die Sonderbuchstaben – sie verraten das Land.', photos: ['Street sign in cyrillic Skopje Samoilova.jpg', 'Вулиці Львова (транслітерація).jpg'] },
+  'Griechisch': { samples: [['gr', 'Αθήνα', 'ΟΔΟΣ'], ['cy', 'Λευκωσία', 'ΟΔΟΣ']], how: 'Σ, Ω, Λ, Δ, Π – kein „и“ oder „ж“ wie im Kyrillischen. Zypern = Linksverkehr.' },
+  'Georgisch': { samples: [['ge', 'თბილისი', 'ქუჩა']], how: 'Runde, geschwungene Buchstaben, keine Großbuchstaben, viele Schlaufen nach unten.', photos: ['Old bilingual street sign in Tbilisi.jpg', 'Egnate Ninoshvili street.jpg'] },
+  'Japanisch': { samples: [['jp', '東京', '止まれ']], how: 'Mischung aus komplexen Kanji und einfachen Zeichen: runde Hiragana (の, と) und eckige Katakana (カ, タ).' },
+  'Chinesisch (traditionell)': { samples: [['tw', '臺北', '停'], ['hk', '香港', '停'], ['mo', '澳門', 'Rua']], how: 'Nur komplexe Zeichen, keine runden Silbenzeichen. Hongkong: zweisprachig mit Englisch. Macau: mit Portugiesisch.' },
+  'Koreanisch': { samples: [['kr', '서울', '정지']], how: 'Kreise (ㅇ), Quadrate und gerade Striche, zu Silbenblöcken zusammengesetzt.' },
+  'Thai': { samples: [['th', 'กรุงเทพฯ', 'หยุด']], how: 'Kleine Kringel am Anfang vieler Buchstaben, Vokalzeichen über und unter der Zeile. Linksverkehr!' },
+  'Laotisch': { samples: [['la', 'ວຽງຈັນ', 'ຢຸດ']], how: 'Ähnlich wie Thai, aber runder und schlichter, weniger Kringel. Rechtsverkehr!', photos: ['Village lao sign.jpg'] },
+  'Khmer': { samples: [['kh', 'ភ្នំពេញ', 'ឈប់']], how: 'Sehr dicht, mit kleinen „Härchen“ oben und gestapelten Zeichen darunter. Rechtsverkehr.', photos: ['STOP in Cambodia.jpg'] },
+  'Bengalisch': { samples: [['bd', 'ঢাকা', 'থামুন']], how: 'Durchgehende Kopflinie mit vielen dreieckigen Formen.' },
+  'Devanagari': { samples: [['np', 'काठमाडौं', 'रोक्नुहोस्']], how: 'Gerade Kopflinie, viele senkrechte Striche – eckiger als Bengalisch. Nepal (und Hindi in Indien).' },
+  'Tibetisch (Dzongkha)': { samples: [['bt', 'ཐིམ་ཕུ', 'འཛོང་ཁ']], how: 'Zeichen hängen an einer oberen Linie, Silben durch kleine Punkte (་) getrennt. Nur Bhutan.' },
+  'Tamil': { samples: [['lk', 'கொழும்பு', 'நிறுத்து'], ['sg', 'சிங்கப்பூர்', '']], how: 'Rund und breit, viele Schlaufen, keine Kopflinie. Sri Lanka (Norden), Singapur, Südindien.' },
+  'Singhalesisch': { samples: [['lk', 'කොළඹ', 'නවතින්න']], how: 'Sehr rund, „Blasen“ und Locken. Nur Sri Lanka.' },
+  'Hebräisch': { samples: [['il', 'ירושלים', 'עצור']], how: 'Eckige, nicht verbundene Buchstaben, von rechts nach links.' },
+  'Arabisch': { samples: [['jo', 'عمّان', 'قف'], ['ae', 'دبي', 'قف'], ['tn', 'تونس', 'قف']], how: 'Verbundene Schrift mit Punkten, von rechts nach links. Tunesien zusätzlich Französisch.' },
+  'Mongolisch': { samples: [], how: 'Traditionelle, senkrechte Schrift – selten auf Schildern. Meist Kyrillisch mit ө und ү.' },
+  'Vietnamesisch (lat.)': { samples: [['vn', 'Hà Nội', 'Đường']], how: 'Lateinisch, aber mit gestapelten Akzenten: ơ, ư, đ, ă, ấ, ệ. Sehr eindeutig.' }
+};
+const SCRIPT_GROUPS = [
+  { t: 'Thai, Laotisch oder Khmer?', s: ['Thai', 'Laotisch', 'Khmer'] },
+  { t: 'Bengalisch, Devanagari oder Tibetisch?', s: ['Bengalisch', 'Devanagari', 'Tibetisch (Dzongkha)'] },
+  { t: 'Tamil oder Singhalesisch?', s: ['Tamil', 'Singhalesisch'] },
+  { t: 'Japanisch, Chinesisch oder Koreanisch?', s: ['Japanisch', 'Chinesisch (traditionell)', 'Koreanisch'] },
+  { t: 'Hebräisch oder Arabisch?', s: ['Hebräisch', 'Arabisch'] },
+  { t: 'Griechisch oder Kyrillisch?', s: ['Griechisch', 'Kyrillisch'] }
+];
+// Lateinische Schrift: Sonderzeichen und Wort für „Straße“
+const LATIN = { de: ['ß, ä, ö, ü', 'Straße'], at: ['ß, ä, ö, ü', 'Straße / Gasse'], ch: ['ä, ö, ü (kein ß)', 'Strasse / rue / via'], li: ['ä, ö, ü', 'Strasse'], lu: ['é, ë', 'rue / Strooss'],
+  fr: ['é, è, ê, ç, à', 'rue'], be: ['é, è, ë', 'rue / straat'], mc: ['é, è', 'rue / boulevard'], nl: ['ij', 'straat / weg'], es: ['ñ, á, é', 'calle'], ad: ['à, ç, l·l', 'carrer'],
+  pt: ['ã, õ, ç', 'rua'], it: ['à, è, ò', 'via'], sm: ['à, è', 'via'], mt: ['ħ, ġ, ż, ċ', 'triq'], gb: ['–', 'Road / Street'], ie: ['á, é, í (Irisch)', 'Road / Bóthar'],
+  im: ['–', 'Road'], je: ['–', 'Rue / Road'], gi: ['–', 'Road / Street'], dk: ['æ, ø, å', 'gade / vej'], no: ['æ, ø, å', 'gate / vei'], se: ['å, ä, ö', 'gata / väg'], fi: ['ä, ö', 'katu / tie'],
+  ax: ['å, ä, ö', 'gata / väg'], is: ['ð, þ, æ, á', 'gata / vegur'], fo: ['ð, ø, á', 'gøta / vegur'], ee: ['õ, ä, ö, ü', 'tänav / mnt'], lv: ['ā, ē, ī, ū, ķ, ļ, ņ', 'iela'],
+  lt: ['ą, č, ė, į, š, ų, ū', 'gatvė'], pl: ['ą, ę, ł, ń, ś, ź, ż', 'ulica (ul.)'], cz: ['ř, ů, ě, č, š, ž', 'ulice'], sk: ['ľ, ĺ, ŕ, ô, ä', 'ulica'], hu: ['ő, ű, á, é', 'utca / út'],
+  si: ['č, š, ž', 'ulica / cesta'], hr: ['č, ć, đ, š, ž', 'ulica'], ro: ['ș, ț, ă, â, î', 'strada'], al: ['ë, ç', 'rruga'], xk: ['ë, ç', 'rruga'], tr: ['ğ, ı, ş, ç, ö, ü', 'sokak / cadde'] };
+
+function atlasIntro(kind) {
+  return { auto: 'Google-Autos und Begleitfahrzeuge', poller: 'Poller (Leitpfosten)', mast: 'Strommasten', kennzeichen: 'Kennzeichen', schilder: 'Verkehrsschilder', flaggen: 'Flaggen',
+    fahrseite: 'Fahrseite', schriften: 'Schriften', markierungen: 'Straßenmarkierungen', landschaft: 'Vegetation & Landschaft', verwechslungen: 'Verwechslungen', bier: 'Biermarken & Tankstellen', domain: 'Domains & Vorwahlen', erkenner: 'Sofort-Erkenner' }[kind];
+}
+const ATLAS_KINDS = ['fahrseite', 'auto', 'poller', 'mast', 'kennzeichen', 'schilder', 'schriften', 'markierungen', 'landschaft', 'flaggen', 'verwechslungen', 'erkenner', 'bier', 'domain'];
+const TOPIC_ATLAS = { fahrseite: 'fahrseite', 'autos-metas': 'auto', poller: 'poller', strommasten: 'mast', kennzeichen: 'kennzeichen', 'schilder-autobahnen': 'schilder', flaggen: 'flaggen',
+  schriften: 'schriften', 'schriften-unterscheiden': 'schriften', strassenlinien: 'markierungen', 'vegetation-landschaft': 'landschaft', verwechslungen: 'verwechslungen',
+  'bier-tankstellen': 'bier', 'domains-alltag': 'domain', 'sofort-erkenner': 'erkenner', laenderprofile: 'erkenner' };
+
+// Für „Land“ zeigt der Atlas das Land plus seine Verwechslungen – zum Vergleichen
+function atlasCountries() {
+  if (S.scope.type !== 'land') return scopeCountries();
+  const c = BY[S.scope.id]; if (!c) return [];
+  const conf = (c.confusions || []).flatMap(x => x.with_countries || []).map(id => BY[id]).filter(Boolean);
+  return [c, ...conf.filter((x, i, a) => a.indexOf(x) === i)];
+}
+const inList = (ids, list) => { const s = new Set(list.map(c => c.id)); return (typeof ids === 'function' ? ids() : ids).filter(id => s.has(id)).map(id => BY[id]); };
+const chipsOf = list => `<div class="chips">${list.map(c => `<a class="chip ctry" href="#land-${c.id}">${imgTag(c.flag.image_small, '', 'flag xs', c.flag.emoji)}<span class="cn">${esc(c.name)}</span></a>`).join('')}</div>`;
+function sectionsByCont(list, fn) {
+  if (S.scope.type !== 'welt') return fn(list);
+  return CONT.map(k => { const l = list.filter(c => c.continent === k.id); return l.length ? `<h2 class="cont-h">${esc(k.name)}</h2>${fn(l)}` : ''; }).join('');
+}
+function figGrid(items) {
+  // items: [{url, cap, c}]
+  return `<div class="gal atlas">${items.map(i => `<figure class="af"><button data-lb="${esc(i.url)}" data-cap="${esc(i.cap)}" aria-label="Bild vergrößern">${imgTag(i.url, i.c ? i.c.name : i.cap, '', i.c ? i.c.name : i.cap)}</button><figcaption>${i.c ? `<a href="#land-${i.c.id}">${esc(i.c.name)}</a>` : ''}${i.sub ? `<span class="muted small">${esc(i.sub)}</span>` : ''}</figcaption></figure>`).join('')}</div>`;
+}
+function catGallery(list, cats) {
+  return sectionsByCont(list, l => {
+    const items = []; const missing = [];
+    l.forEach(c => { const ims = cats.flatMap(k => c.imgs[k] || []); if (ims.length) ims.forEach(i => items.push({ url: i.url, cap: i.caption, c, sub: cats.length > 1 ? i.category_label : '' })); else missing.push(c); });
+    return figGrid(items) + (missing.length ? `<p class="muted small">Ohne Bild: ${missing.map(c => esc(c.name)).join(', ')}</p>` : '');
+  });
+}
+function roadSvg(L) {
+  if (L.none) return `<div class="road"><div class="asph plain"></div></div>`;
+  const dash = L.shortDash ? '14 10' : '34 26';
+  const edgeLine = (x) => L.doubleEdge
+    ? `<line x1="${x - 4}" y1="0" x2="${x - 4}" y2="100" stroke="${L.edge}" stroke-width="3"/><line x1="${x + 4}" y1="0" x2="${x + 4}" y2="100" stroke="${L.edge}" stroke-width="3"/>`
+    : `<line x1="${x}" y1="0" x2="${x}" y2="100" stroke="${L.edge}" stroke-width="4" ${L.edgeDash ? `stroke-dasharray="${dash}"` : ''}/>`;
+  return `<svg class="road" viewBox="0 0 200 100" preserveAspectRatio="none" role="img" aria-label="Straße: ${esc(L.t)}"><rect width="200" height="100" fill="#3B3F46"/>${edgeLine(22)}${edgeLine(178)}<line x1="100" y1="0" x2="100" y2="100" stroke="${L.center}" stroke-width="4" ${L.dash ? `stroke-dasharray="${dash}"` : ''}/></svg>`;
+}
+function warnSvg(W) {
+  return W.shape === 'tri'
+    ? `<svg class="wsign" viewBox="0 0 100 90" aria-hidden="true"><polygon points="50,6 95,84 5,84" fill="${W.fill}" stroke="#D2202E" stroke-width="9" stroke-linejoin="round"/><text x="50" y="72" text-anchor="middle" font-size="40" font-weight="800" fill="#111">!</text></svg>`
+    : `<svg class="wsign" viewBox="0 0 100 100" aria-hidden="true"><rect x="18" y="18" width="64" height="64" rx="5" transform="rotate(45 50 50)" fill="${W.fill}" stroke="#111" stroke-width="4"/><text x="50" y="64" text-anchor="middle" font-size="40" font-weight="800" fill="#111">!</text></svg>`;
+}
+function signMock(text, sub, color = '#1F6F43') {
+  return `<div class="mocksign" style="background:${color}"><span class="ms-main">${esc(text)}</span>${sub ? `<span class="ms-sub">${esc(sub)}</span>` : ''}</div>`;
+}
+function photoFig(name, cap) {
+  return `<figure class="af photo"><button data-lb="${esc(commons(name))}" data-cap="${esc(cap)}" aria-label="Foto vergrößern">${imgTag(commons(name), cap, '', cap)}</button><figcaption><span class="muted small">${esc(cap)} · <a href="${esc(commonsPage(name))}" target="_blank" rel="noopener">Foto: Wikimedia Commons</a></span></figcaption></figure>`;
+}
+function scriptCard(name, list) {
+  const d = SCRIPTS[name] || { samples: [], how: '' };
+  const ids = new Set(list.map(c => c.id));
+  const samples = d.samples.filter(([id]) => ids.has(id));
+  const countries = list.filter(c => (c.scripts || []).some(s => s.script === name));
+  const real = countries.map(c => ({ c, im: (c.imgs.direction || [])[0] || (c.imgs.stop || [])[0] })).filter(x => x.im);
+  return `<div class="card stack script-card" style="gap:12px"><div class="row between"><h3>${esc(name)}</h3><span class="chip">${countries.length} ${countries.length === 1 ? 'Land' : 'Länder'}</span></div>
+    ${samples.length ? `<div class="mockrow">${samples.map(([id, a, b]) => `<div class="mockcell">${signMock(a, b, id === 'gb' ? '#1F4E9C' : '#1F6F43')}<span class="muted small">${esc(BY[id]?.name || '')}${d.letters && d.letters[id] ? ` · <b>${esc(d.letters[id])}</b>` : ''}</span></div>`).join('')}</div>` : ''}
+    <p style="margin:0">${esc(d.how)}</p>
+    ${real.length ? `<span class="muted tiny" style="text-transform:uppercase">Echte Schilder aus GeoGuessr-Ländern</span>${figGrid(real.slice(0, 6).map(x => ({ url: x.im.url, cap: x.im.caption, c: x.c, sub: x.im.category_label })))}` : ''}
+    ${(d.photos || []).length ? `<div class="gal atlas">${d.photos.map(p => photoFig(p, name)).join('')}</div>` : ''}
+    ${chipsOf(countries)}</div>`;
+}
+function atlasBody(kind) {
+  const list = atlasCountries();
+  if (!list.length) return '<p class="muted">Keine Länder im gewählten Bereich.</p>';
+  if (kind === 'auto') return catGallery(list, ['car', 'follow_car']);
+  if (kind === 'poller') return catGallery(list, ['bollard']);
+  if (kind === 'mast') return catGallery(list, ['pole']);
+  if (kind === 'kennzeichen') return catGallery(list, ['plate']);
+  if (kind === 'flaggen') return catGallery(list, ['flag']);
+  if (kind === 'schilder') {
+    const warn = WARN.map(W => ({ W, l: inList(W.c, list) })).filter(x => x.l.length);
+    return `${warn.length ? `<h2>Warnschilder – Form & Farbe</h2><div class="stack" style="gap:10px">${warn.map(({ W, l }) => `<div class="card row" style="gap:14px;align-items:flex-start">${warnSvg(W)}<div class="stack" style="gap:8px;flex:1"><b>${esc(W.t)}</b>${chipsOf(l)}</div></div>`).join('')}</div>` : ''}
+      <h2>Stoppschilder</h2>${catGallery(list, ['stop'])}<h2>Kurventafeln (Chevrons)</h2>${catGallery(list, ['chevron'])}<h2>Wegweiser</h2>${catGallery(list, ['direction'])}`;
+  }
+  if (kind === 'fahrseite') {
+    const left = list.filter(c => c.driving_side === 'links'), right = list.filter(c => c.driving_side !== 'links');
+    return `<div class="card stack" style="gap:10px"><div class="row"><span class="side-ico">L</span><h3>Linksverkehr (${left.length})</h3></div>${left.length ? chipsOf(left) : '<p class="muted" style="margin:0">Kein Land in diesem Bereich.</p>'}</div>
+      <div class="card stack" style="gap:10px"><div class="row"><span class="side-ico r">R</span><h3>Rechtsverkehr (${right.length})</h3></div>${chipsOf(right)}</div>
+      <div class="warn"><span class="tiny">So erkennst du es</span><p>Parkende Autos, Gegenverkehr, auf welcher Seite die Poller und Schilder stehen. Fallen: US-Jungferninseln fahren links mit US-Autos; Ruanda fährt rechts, Kenia und Uganda links.</p></div>`;
+  }
+  if (kind === 'markierungen') {
+    const rows = LINES.map(L => ({ L, l: L.none ? [] : inList(L.c, list) })).filter(x => x.L.none || x.l.length);
+    return `<p class="muted" style="margin:0">Schematische Darstellung: Blick von oben auf eine zweispurige Straße.</p>` + rows.map(({ L, l }) => `<div class="card stack" style="gap:10px"><b>${esc(L.t)}</b>${roadSvg(L)}<p class="small" style="margin:0">${esc(L.note)}</p>${l.length ? chipsOf(l) : ''}</div>`).join('') +
+      `<div class="warn"><span class="tiny">Merkregel</span><p>Gelbe Mitte + weiße Ränder = Amerika oder Norwegen. Weiße Mitte + gelbe Ränder = Südafrika-Region oder Irland.</p></div>`;
+  }
+  if (kind === 'schriften') {
+    const present = [...new Set(list.flatMap(c => (c.scripts || []).map(s => s.script)))];
+    const nonLatin = present.filter(s => s !== 'Lateinisch');
+    const groups = SCRIPT_GROUPS.filter(g => g.s.filter(s => present.includes(s)).length >= 2);
+    const latin = list.filter(c => LATIN[c.id]);
+    return `${groups.length ? `<h2>Auseinanderhalten</h2>${groups.map(g => `<div class="card stack" style="gap:10px"><b>${esc(g.t)}</b><div class="mockrow">${g.s.filter(s => present.includes(s)).map(s => { const sm = (SCRIPTS[s].samples || []).find(x => list.some(c => c.id === x[0])) || SCRIPTS[s].samples[0]; return sm ? `<div class="mockcell">${signMock(sm[1], '')}<span class="small"><b>${esc(s)}</b><br><span class="muted">${esc(SCRIPTS[s].how)}</span></span></div>` : ''; }).join('')}</div></div>`).join('')}` : ''}
+      ${nonLatin.map(s => scriptCard(s, list)).join('')}
+      ${latin.length ? `<h2>Lateinische Schrift: Sonderzeichen & „Straße“</h2><p class="muted small" style="margin:0">Straßenschilder verraten die Sprache über Sonderzeichen und das Wort für „Straße“.</p>
+        <div class="latin-grid">${latin.map(c => `<a class="latin" href="#land-${c.id}">${imgTag(c.flag.image_small, '', 'flag xs', c.flag.emoji)}<span><b class="cn">${esc(c.name)}</b><span class="lt-ch">${esc(LATIN[c.id][0])}</span><span class="muted small">${esc(LATIN[c.id][1])}</span></span></a>`).join('')}</div>` : ''}`;
+  }
+  if (kind === 'landschaft') {
+    const rows = VEG.map(V => ({ V, l: inList(V.c, list) })).filter(x => x.l.length);
+    return rows.map(({ V, l }) => `<div class="card stack" style="gap:10px"><b>${esc(V.t)}</b>${(V.img || []).length ? `<div class="gal atlas">${V.img.map(n => photoFig(n, V.t)).join('')}</div>` : ''}<p class="small" style="margin:0">${esc(V.note)}</p>${chipsOf(l)}</div>`).join('') +
+      `<h2>Landschaft je Land</h2><div class="list">${list.filter(c => c.landscape).map(c => `<a href="#land-${c.id}">${imgTag(c.flag.image_small, '', 'flag sm', c.flag.emoji)}<span style="flex:1"><span class="cn">${esc(c.name)}</span><br><span class="sub">${esc(c.landscape)}</span></span></a>`).join('')}</div>
+      <div class="warn"><span class="tiny">Sonne & Halbkugel</span><p>Sonne im Süden → Nordhalbkugel. Sonne im Norden → Südhalbkugel. Senkrecht → Tropen. Satellitenschüsseln zeigen zum Äquator.</p></div>`;
+  }
+  if (kind === 'verwechslungen') {
+    const ids = new Set(list.map(c => c.id)); const seen = new Set(); const pairs = [];
+    list.forEach(c => (c.confusions || []).forEach(cf => cf.with_countries.forEach(o => { if (!BY[o] || (S.scope.type !== 'land' && !ids.has(o))) return; const k = [c.id, o].sort().join('|'); if (seen.has(k)) return; seen.add(k); pairs.push({ a: c, b: BY[o], how: cf.how_to_tell }); })));
+    if (!pairs.length) return '<p class="muted">Keine typischen Verwechslungen in diesem Bereich.</p>';
+    const pic = c => { const i = ['car', 'bollard', 'plate', 'pole'].map(k => (c.imgs[k] || [])[0]).find(Boolean); return i ? `<button class="vs-img" data-lb="${esc(i.url)}" data-cap="${esc(i.caption)}">${imgTag(i.url, c.name)}</button>` : ''; };
+    return pairs.map(p => `<div class="card stack" style="gap:10px"><div class="vs"><a href="#land-${p.a.id}" class="vs-side">${imgTag(p.a.flag.image_small, '', 'flag sm', p.a.flag.emoji)}<b class="cn">${esc(p.a.name)}</b></a><span class="vs-mid">vs.</span><a href="#land-${p.b.id}" class="vs-side">${imgTag(p.b.flag.image_small, '', 'flag sm', p.b.flag.emoji)}<b class="cn">${esc(p.b.name)}</b></a></div>
+      <div class="vs-pics">${pic(p.a)}${pic(p.b)}</div><p class="small" style="margin:0">${esc(p.how)}</p></div>`).join('');
+  }
+  if (kind === 'erkenner') return sectionsByCont(list, l => `<div class="stack" style="gap:10px">${l.map(c => `<div class="card stack" style="gap:8px"><a href="#land-${c.id}" class="row" style="text-decoration:none;color:var(--ink)">${imgTag(c.flag.image_small, '', 'flag sm', c.flag.emoji)}<b class="cn">${esc(c.name)}</b></a>${(c.unique_clues_rated || []).slice().sort((a, b) => ['eindeutig', 'stark', 'hinweis'].indexOf(a.reliability) - ['eindeutig', 'stark', 'hinweis'].indexOf(b.reliability)).slice(0, 4).map(u => `<div class="clue ${u.reliability}"><span class="tag ${u.reliability}">${esc(u.reliability)}</span>${esc(u.clue)}</div>`).join('')}</div>`).join('')}</div>`);
+  if (kind === 'bier') return `<div class="list">${list.filter(c => (c.beer || []).length || (c.gas_stations || []).length).map(c => `<a href="#land-${c.id}">${imgTag(c.flag.image_small, '', 'flag sm', c.flag.emoji)}<span style="flex:1"><span class="cn">${esc(c.name)}</span><br><span class="sub">Bier: ${esc((c.beer || []).join(', ') || '–')}${(c.gas_stations || []).length ? ` · Tankstellen: ${esc(c.gas_stations.join(', '))}` : ''}</span></span></a>`).join('')}</div>`;
+  if (kind === 'domain') return `<div class="list">${list.map(c => `<a href="#land-${c.id}">${imgTag(c.flag.image_small, '', 'flag sm', c.flag.emoji)}<span style="flex:1"><span class="cn">${esc(c.name)}</span><br><span class="sub">${esc(c.domain)} · ${esc(c.phone_code)}</span></span></a>`).join('')}</div>`;
+  return '';
+}
+function vAtlas(kind) {
+  if (!ATLAS_KINDS.includes(kind)) return go('lernen');
+  view.innerHTML = `<div class="stack"><div class="row between"><button class="icon-btn" onclick="geoBack('lernen')" aria-label="Zurück">${ICON.back}</button>
+    <button class="chip" id="hide" aria-pressed="false">Namen verdecken</button></div>
+    <div><span class="chip teal">${esc(scopeLabel())}</span><h1 style="margin-top:8px">${esc(atlasIntro(kind))}</h1></div>
+    <div class="stack atlas-wrap" id="aw" style="gap:14px">${atlasBody(kind)}</div>
+    ${GROUPS_FOR_ATLAS[kind] ? `<button class="btn btn-primary" id="aq">Quiz dazu · ${esc(scopeLabel())}</button>` : ''}</div>`;
+  bindCommon();
+  $('#hide').onclick = e => { const on = $('#aw').classList.toggle('hidenames'); e.currentTarget.classList.toggle('sel', on); e.currentTarget.setAttribute('aria-pressed', on); e.currentTarget.textContent = on ? 'Namen zeigen' : 'Namen verdecken'; };
+  $('#aw').addEventListener('click', e => { if (!$('#aw').classList.contains('hidenames')) return; const f = e.target.closest('figure, .chip.ctry, .latin, .vs-side'); if (f && !f.classList.contains('shown')) { e.preventDefault(); e.stopPropagation(); f.classList.add('shown'); } }, true);
+  const aq = $('#aq'); if (aq) aq.onclick = () => startQuiz({ mode: 'practice', n: 15, groups: GROUPS_FOR_ATLAS[kind], title: atlasIntro(kind) });
+}
+const GROUPS_FOR_ATLAS = { auto: ['auto'], poller: ['poller'], mast: ['mast'], kennzeichen: ['kennzeichen'], schilder: ['schilder'], flaggen: ['flagge'], fahrseite: ['fahrseite'],
+  schriften: ['schrift'], erkenner: ['erkenner'], verwechslungen: ['erkenner', 'auto', 'poller', 'kennzeichen'], bier: ['bier'], domain: ['domain'] };
 
 /* ---------- Ansicht: Häufigkeitskarte ---------- */
 let MAPLIB = null, WORLD = null, MAPMODE = 'freq';

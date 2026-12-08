@@ -1,7 +1,7 @@
 // Geo-Trainer Service Worker: App und Daten auch offline nutzbar.
 // Eigene Dateien: erst Netz (immer aktuell), bei Funkloch aus dem Speicher.
 // Bibliotheken und Schriften: aus dem Speicher, im Hintergrund aktualisiert.
-const CACHE = 'geo-trainer-v2';
+const CACHE = 'geo-trainer-v3';
 const CORE = ['./', 'index.html', 'css/style.css', 'js/app.js', 'manifest.webmanifest', 'icon.svg',
   'data/countries.json', 'data/topics.json', 'data/learning_paths.json', 'data/fixed_questions.json', 'data/iso_numeric.json'];
 const LIBS = ['fonts.googleapis.com', 'fonts.gstatic.com', 'cdnjs.cloudflare.com', 'cdn.jsdelivr.net'];
